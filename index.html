@@ -140,12 +140,18 @@ const grade2 = v => /premium/i.test(v.name + v.voiceURI) ? 3 : /enhanced|natural
 const rank = v => (isMale(v) ? 100 : 0) + grade2(v) * 20;
 // American only; men only whenever the phone has an American man's voice.
 const voices = () => { try { const l = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang) && !joke(v)).sort((a, b) => rank(b) - rank(a)), m = l.filter(isMale); return m.length ? m : l; } catch (e) { return []; } };
-let pick = { v: '', r: .9 };
+let pick = { v: '', r: 1 };
 try { pick = Object.assign(pick, JSON.parse(localStorage.getItem('voice1') || '{}')); } catch (e) {}
 const voiceNow = () => { const l = voices(); return l.find(v => v.voiceURI === pick.v) || l[0]; };
 function voiceUI() {
   const box = $('vx'); if (!box) return;
-  if (tts) { box.innerHTML = ''; return; }
+  if (recState !== 'off') {
+    box.innerHTML = `<h2>صوت القارئ</h2><p class="dim">${recState === 'on' ? 'راجل أمريكي، متسجل جوه التطبيق.' : 'الصوت بيتحمّل لأول مرة، استنى شوية.'}</p>
+    <div class="chips">${[[1, 'سرعة عادية'], [.9, 'أبطأ شوية'], [.75, 'بطيء وواضح']].map(([r, t]) => `<button data-r="${r}" aria-pressed="${r === pick.r}">${t}</button>`).join('')}</div><button class="wide" id="vt">${ic.ear} جرّب الصوت</button>`;
+    const hear = () => say('Hello! I think three people have very good ideas.');
+    box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { pick.r = +b.dataset.r; try { localStorage.setItem('voice1', JSON.stringify(pick)); } catch (e) {} voiceUI(); hear(); });
+    $('vt').onclick = hear; return;
+  }
   const l = voices(), cur = voiceNow();
   box.innerHTML = `<h2>صوت القارئ</h2>${l.length && !isMale(l[0]) ? '<p class="fb">مفيش صوت راجل أمريكي على الجهاز ده لسه. نزّله من الخطوات اللي تحت.</p>' : ''}${l.length ? `<select id="vs" aria-label="اختار الصوت">${l.map((v, i) => `<option value="${i}" ${v === cur ? 'selected' : ''}>${esc(v.name.replace(/\s*\(.*\)/, ''))}${isMale(v) ? ' - راجل' : ''} - أمريكي${grade2(v) > 1 ? ' - جودة عالية' : ''}</option>`).join('')}</select>` : '<p class="dim">الأصوات لسه بتتحمّل.</p>'}
   <div class="chips">${[[1, 'سرعة عادية'], [.9, 'أبطأ شوية'], [.75, 'بطيء وواضح']].map(([r, t]) => `<button data-r="${r}" aria-pressed="${r === pick.r}">${t}</button>`).join('')}</div>
@@ -158,11 +164,43 @@ function voiceUI() {
   $('vt').onclick = test;
 }
 try { speechSynthesis.addEventListener('voiceschanged', () => voiceUI()); } catch (e) {}
+/* Recorded American man's voice. Each pack: 4-byte header size, JSON {text: [start, length]}, then the MP3s. */
+const PACKS = ['voice-1.bin', 'voice-2.bin'], PACKV = 'english-voice-1', REC = new Map(), au = new Audio();
+let recState = 'load', waitSay = null, auUrl = '';
+async function loadVoice(tell) {
+  try {
+    const c = await caches.open(PACKV).catch(() => null);
+    for (const [i, f] of PACKS.entries()) {
+      let r = c && await c.match(f);
+      if (!r) { r = await fetch(f); if (!r.ok) throw Error(f);
+        const all = +r.headers.get('content-length'), rd = r.body.getReader(), parts = []; let got = 0;
+        for (let x; !(x = await rd.read()).done;) { parts.push(x.value); got += x.value.length; if (all) tell(Math.min(99, Math.round(100 * (i + Math.min(1, got / all)) / PACKS.length))); }
+        r = new Response(new Blob(parts)); if (c) await c.put(f, r.clone()).catch(() => {}); }
+      const b = await r.arrayBuffer(), h = new DataView(b).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, h)));
+      for (const k in ix) REC.set(k, new Uint8Array(b, 4 + h + ix[k][0], ix[k][1]));
+      if (waitSay && REC.has(waitSay[0])) say(...waitSay);
+    }
+    recState = 'on';
+  } catch (e) { console.warn('voice', e); recState = REC.size ? 'on' : 'off'; }
+  if (waitSay) say(...waitSay);
+  voiceUI(); return REC.size > 0 && recState === 'on';
+}
+function playRec(text, rate, fail) {
+  const m = REC.get(text) || REC.get(text.toLowerCase()); if (!m) return false;
+  try { speechSynthesis.cancel(); } catch (e) {}
+  au.pause(); if (auUrl) URL.revokeObjectURL(auUrl);
+  au.src = auUrl = URL.createObjectURL(new Blob([m], { type: 'audio/mpeg' }));
+  au.preservesPitch = true; au.defaultPlaybackRate = au.playbackRate = Math.max(.6, rate * pick.r);
+  au.play().catch(e => { if (e.name === 'NotSupportedError') fail(); });
+  return true;
+}
 let sayN = 0;
 function say(text, rate = 1) {
-  const n = ++sayN;
+  const n = ++sayN; waitSay = null; au.pause();
   const local = () => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = rate * pick.r;
     const v = voiceNow(); if (v) { u.voice = v; u.lang = v.lang; } speechSynthesis.speak(u); } catch (e) {} };
+  if (playRec(text, rate, local)) return;
+  if (recState === 'load') { waitSay = [text, rate]; return; }
   if (!tts) return local();
   tts.speak(text, { rate: Math.max(.7, rate), language: 'en' }).catch(e => {
     if (e && e.code === 'not_granted') tts = null;
@@ -174,7 +212,7 @@ let micOff = !SR, rec = null;
 const MICMSG = 'الميكروفون مش متاح. افتح الصفحة من Safari، ومن قايمة الصفحة جنب العنوان ادخل إعدادات الموقع واسمح بالميكروفون، وبعدين اعمل تحديث. لحد وقتها اكتب بدل ما تتكلم.';function listen(btn, live, done) {
   if (rec) { rec.stop(); return; }
   if (micOff) return done(null);
-  try { speechSynthesis.cancel(); } catch (e) {} if (tts) tts.stop();
+  try { speechSynthesis.cancel(); } catch (e) {} waitSay = null; au.pause();
   const r = rec = new SR(); let out = [], last = '', err = '';
   r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 3;
   r.onresult = e => { const all = [...e.results]; last = all.map(x => x[0].transcript).join(' ');
@@ -421,8 +459,9 @@ app.addEventListener('click', spk); app.addEventListener('keydown', e => { if (e
 go('home');
 {
   const tell = t => { offline = t; if ($('off')) $('off').textContent = t; };
-  if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
-    .then(() => { tell('جاهز. الدروس والمراجعة يفتحوا من غير نت، من نفس المتصفح.');
+  const pack = loadVoice(n => tell('صوت القارئ بيتحمّل: ' + n + '%. خلي الصفحة مفتوحة.'));
+  if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => pack)
+    .then(ok => { tell(ok ? 'جاهز. الدروس والمراجعة وصوت القارئ يشتغلوا من غير نت، من نفس المتصفح.' : 'الدروس محفوظة، بس صوت القارئ ماتحمّلش. افتح الصفحة تاني والنت شغال.');
       if (navigator.onLine) document.fonts.ready.then(() => fetch(document.querySelector('link[rel=stylesheet]').href)).then(r => r.text()).then(c => Promise.all([...c.matchAll(/url\((https:[^)]+)\)/g)].map(m => fetch(m[1])))).catch(() => {}); })
     .catch(() => tell('ماقدرناش نحفظ التطبيق على الجهاز. اعمل تحديث للصفحة والنت شغال.'));
   else tell('المتصفح ده مش بيدعم التشغيل من غير نت. افتح الصفحة من Safari عادي، مش من التصفح الخاص.');
