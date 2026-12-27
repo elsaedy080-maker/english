@@ -130,13 +130,16 @@ async function sync() {
 }
 
 /* ---------- voice out ---------- */
-const MALE = /\b(aaron|evan|nathan|tom|alex|daniel|arthur|gordon|oliver|lee|rishi|david|mark|guy|andrew|brian|christopher|eric|roger|steffan|ryan|james|male)\b/i;
-const ODD = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|junior|kathy|grandma|grandpa|rocko|eddy|reed|flo\b|sandy|shelley|eloquence/i;
-const isMale = v => MALE.test(v.name) && !/female/i.test(v.name);
+const MALE = /(?:^|[^a-z])(aaron|evan|nathan|tom|alex|daniel|arthur|gordon|oliver|lee|rishi|david|mark|guy|andrew|brian|christopher|eric|roger|steffan|ryan|james|male)(?![a-z])/i;
+const ODD = /hysterical|deranged|princess|pipe ?organ|bad ?news|good ?news|bubbles|albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|junior|kathy|grandma|grandpa|rocko|eddy|reed|flo\b|sandy|shelley|eloquence/i;
+// Phones set to Arabic translate voice names, so the untranslated voiceURI is checked too.
+const vid = v => v.name + ' ' + v.voiceURI;
+const isMale = v => MALE.test(vid(v)) && !/female/i.test(v.name);
+const joke = v => ODD.test(vid(v)) || (/speech\.synthesis\.voice\./i.test(v.voiceURI) && !isMale(v));
 const grade2 = v => /premium/i.test(v.name + v.voiceURI) ? 3 : /enhanced|natural|neural/i.test(v.name + v.voiceURI) ? 2 : /google/i.test(v.name) ? 1 : 0;
 const rank = v => (isMale(v) ? 100 : 0) + grade2(v) * 20;
 // American only; men only whenever the phone has an American man's voice.
-const voices = () => { try { const l = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang) && !ODD.test(v.name + ' ' + v.voiceURI)).sort((a, b) => rank(b) - rank(a)), m = l.filter(isMale); return m.length ? m : l; } catch (e) { return []; } };
+const voices = () => { try { const l = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang) && !joke(v)).sort((a, b) => rank(b) - rank(a)), m = l.filter(isMale); return m.length ? m : l; } catch (e) { return []; } };
 let pick = { v: '', r: .9 };
 try { pick = Object.assign(pick, JSON.parse(localStorage.getItem('voice1') || '{}')); } catch (e) {}
 const voiceNow = () => { const l = voices(); return l.find(v => v.voiceURI === pick.v) || l[0]; };
