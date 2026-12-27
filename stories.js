@@ -26,7 +26,7 @@ The *waiter* gave us the *menu* and two glasses of water. | الجرسون اد�
 What do you *recommend* for *dinner* tonight? | تنصحني بإيه على العشا النهارده؟ | recommend=يرشّح / ينصح بـ; dinner=عشا
 I *prefer* chicken with *rice*, please. | أنا بفضّل فراخ مع رز، لو سمحت. | prefer=يفضّل; rice=رز
 This *meal* *tastes* better than my own cooking. | الوجبة دي طعمها أحلى من طبيخي. | meal=وجبة; taste=طعمه يكون / يدوق
-The *bill* was *reasonable*, so I left some extra money. | الحساب كان معقول، فسبت فلوس زيادة. | bill=حساب / فاتورة; reasonable=معقول
+The *bill* was *reasonable*, so I left some extra money. | الحساب كان معقول، فسبت فلوس زيادة. | bill=حساب / فاتورة (في مطاعم أمريكا بيقولوا check كمان); reasonable=معقول
 
 # عند الدكتور
 I have had a bad *cough* and a sore *throat* since Monday. | عندي كحة شديدة وزوري واجعني من يوم الاتنين. | cough=كحة; throat=زور

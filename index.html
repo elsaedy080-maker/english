@@ -134,8 +134,9 @@ const MALE = /\b(aaron|evan|nathan|tom|alex|daniel|arthur|gordon|oliver|lee|rish
 const ODD = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|junior|kathy|grandma|grandpa|rocko|eddy|reed|flo\b|sandy|shelley|eloquence/i;
 const isMale = v => MALE.test(v.name) && !/female/i.test(v.name);
 const grade2 = v => /premium/i.test(v.name + v.voiceURI) ? 3 : /enhanced|natural|neural/i.test(v.name + v.voiceURI) ? 2 : /google/i.test(v.name) ? 1 : 0;
-const rank = v => (isMale(v) ? 100 : 0) + grade2(v) * 20 + (/en[-_]US/i.test(v.lang) ? 10 : /en[-_]GB/i.test(v.lang) ? 5 : 0);
-const voices = () => { try { return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang) && !ODD.test(v.name + ' ' + v.voiceURI)).sort((a, b) => rank(b) - rank(a)); } catch (e) { return []; } };
+const rank = v => (isMale(v) ? 100 : 0) + grade2(v) * 20;
+// American only; men only whenever the phone has an American man's voice.
+const voices = () => { try { const l = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang) && !ODD.test(v.name + ' ' + v.voiceURI)).sort((a, b) => rank(b) - rank(a)), m = l.filter(isMale); return m.length ? m : l; } catch (e) { return []; } };
 let pick = { v: '', r: .9 };
 try { pick = Object.assign(pick, JSON.parse(localStorage.getItem('voice1') || '{}')); } catch (e) {}
 const voiceNow = () => { const l = voices(); return l.find(v => v.voiceURI === pick.v) || l[0]; };
@@ -143,11 +144,10 @@ function voiceUI() {
   const box = $('vx'); if (!box) return;
   if (tts) { box.innerHTML = ''; return; }
   const l = voices(), cur = voiceNow();
-  const cn = { US: 'أمريكي', GB: 'بريطاني', AU: 'أسترالي', IN: 'هندي', IE: 'أيرلندي', ZA: 'جنوب أفريقيا' };
-  box.innerHTML = `<h2>صوت القارئ</h2>${l.length ? `<select id="vs" aria-label="اختار الصوت">${l.map((v, i) => `<option value="${i}" ${v === cur ? 'selected' : ''}>${esc(v.name.replace(/\s*\(.*\)/, ''))}${isMale(v) ? ' - راجل' : ''} - ${cn[v.lang.slice(3, 5).toUpperCase()] || esc(v.lang)}${grade2(v) > 1 ? ' - جودة عالية' : ''}</option>`).join('')}</select>` : '<p class="dim">الأصوات لسه بتتحمّل.</p>'}
+  box.innerHTML = `<h2>صوت القارئ</h2>${l.length && !isMale(l[0]) ? '<p class="fb">مفيش صوت راجل أمريكي على الجهاز ده لسه. نزّله من الخطوات اللي تحت.</p>' : ''}${l.length ? `<select id="vs" aria-label="اختار الصوت">${l.map((v, i) => `<option value="${i}" ${v === cur ? 'selected' : ''}>${esc(v.name.replace(/\s*\(.*\)/, ''))}${isMale(v) ? ' - راجل' : ''} - أمريكي${grade2(v) > 1 ? ' - جودة عالية' : ''}</option>`).join('')}</select>` : '<p class="dim">الأصوات لسه بتتحمّل.</p>'}
   <div class="chips">${[[1, 'سرعة عادية'], [.9, 'أبطأ شوية'], [.75, 'بطيء وواضح']].map(([r, t]) => `<button data-r="${r}" aria-pressed="${r === pick.r}">${t}</button>`).join('')}</div>
   <button class="wide" id="vt">${ic.ear} جرّب الصوت</button>
-  ${cur && isMale(cur) && grade2(cur) > 1 ? '' : `<details style="margin-top:12px"><summary style="cursor:pointer;min-height:44px;color:var(--link)">عايز صوت راجل أوضح؟</summary><p>على الآيفون: الإعدادات، تسهيلات الاستخدام، المحتوى المنطوق، الأصوات، الإنجليزية. نزّل <b lang="en">Evan</b> أو <b lang="en">Nathan</b> واختار النسخة المحسّنة <b lang="en">Enhanced</b>. بعدها اقفل Safari خالص وافتحه، وارجع هنا اختاره.</p></details>`}`;
+  ${cur && isMale(cur) && grade2(cur) > 1 ? '' : `<details style="margin-top:12px"><summary style="cursor:pointer;min-height:44px;color:var(--link)">عايز صوت راجل أوضح؟</summary><p>على الآيفون: الإعدادات، تسهيلات الاستخدام، المحتوى المنطوق، الأصوات، الإنجليزية (الولايات المتحدة). نزّل <b lang="en">Evan</b> أو <b lang="en">Nathan</b> واختار النسخة المحسّنة <b lang="en">Enhanced</b>. بعدها اقفل Safari خالص وافتحه، وارجع هنا اختاره.</p></details>`}`;
   const keepV = () => { try { localStorage.setItem('voice1', JSON.stringify(pick)); } catch (e) {} };
   const test = () => say('Hello! I think three people have very good ideas.');
   if ($('vs')) $('vs').onchange = () => { pick.v = l[$('vs').value].voiceURI; keepV(); test(); };
@@ -364,7 +364,7 @@ function sounds() {
 
 /* ---------- conversation: the prompt is copied into the Claude app ---------- */
 const TOPICS = { course: ['حصة الكورس', 'Ask me what I studied in today\'s conversation class, then practise exactly that topic with me.'], chat: ['دردشة يومية', 'Friendly small talk about my day.'],
-  job: ['مقابلة شغل', 'You are an interviewer at a company; run a realistic job interview.'], food: ['مطعم', 'You are a waiter in a restaurant and I am the customer.'], doc: ['عند الدكتور', 'You are a doctor and I am the patient.'], trip: ['مطار وفندق', 'You are airport staff, then hotel reception.'] };
+  job: ['مقابلة شغل', 'You are an interviewer at a company; run a realistic job interview.'], food: ['مطعم', 'You are a waiter in a restaurant and I am the customer.'], doc: ['عند الدكتور', 'You are a doctor and I am the patient.'], trip: ['مطار وفندق', 'You are airport staff, then a hotel front desk clerk.'] };
 const copyBox = (id, txt) => `<textarea id="${id}" class="en" lang="en" readonly style="font-size:16px;margin-top:12px" aria-label="الطلب">${esc(txt)}</textarea><button class="go wide" id="${id}b" style="margin-top:10px">انسخ الطلب</button>`;
 const bindCopy = id => { $(id + 'b').onclick = async () => { try { await navigator.clipboard.writeText($(id).value); $(id + 'b').textContent = 'اتنسخ'; } catch (e) { $(id).focus(); $(id).select(); $(id + 'b').textContent = 'حدد الكلام وانسخه بإيدك'; } }; };
 const OPEN = '<a style="color:var(--link)" href="https://claude.ai/new" target="_blank" rel="noopener">افتح Claude</a>';
@@ -372,11 +372,11 @@ let topic = 'course';
 function talk() {
   const ws = Object.keys(S.w).filter(w => S.w[w][0] >= 0 && S.w[w][0] < KNOWN).slice(-15);
   app.innerHTML = `<h1>المحادثة</h1><p style="margin:10px 0">اختار موضوع، وانسخ الطلب، والصقه في Claude. رد عليه بالكتابة أو بالصوت.</p><div class="chips">${Object.entries(TOPICS).map(([k, v]) => `<button data-t="${k}" aria-pressed="${k === topic}">${v[0]}</button>`).join('')}</div>
-  ${copyBox('pr', `Be my warm English conversation partner. I am an Egyptian adult at A2-B1 level. Scene: ${TOPICS[topic][1]} Speak simply: at most 2 short sentences, then one question, and wait for my answer.${ws.length ? ' When natural, use some of the words I am learning: ' + ws.join(', ') + '.' : ''} After each of my answers, if I made a mistake, first show my sentence corrected and explain the most important mistake in one short line of Egyptian Arabic, then continue. Start now.`)}<p style="margin-top:14px">${OPEN}</p>`;
+  ${copyBox('pr', `Be my warm American English conversation partner (US vocabulary, spelling, idioms and accent). I am an Egyptian adult at A2-B1 level. Scene: ${TOPICS[topic][1]} Speak simply: at most 2 short sentences, then one question, and wait for my answer.${ws.length ? ' When natural, use some of the words I am learning: ' + ws.join(', ') + '.' : ''} After each of my answers, if I made a mistake, first show my sentence corrected and explain the most important mistake in one short line of Egyptian Arabic, then continue. Start now.`)}<p style="margin-top:14px">${OPEN}</p>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { topic = b.dataset.t; talk(); }); bindCopy('pr');
 }/* ---------- words: sort, search, build a new station ---------- */
 let undo = null, mkErr = '';
-const mkPrompt = ws => `Write a connected mini-story for an Egyptian adult learning English (A2-B1, everyday and work life). Target words: ${ws.join(', ')}.
+const mkPrompt = ws => `Write a connected mini-story in American English (US spelling and vocabulary) for an Egyptian adult learning English (A2-B1, everyday and work life). Target words: ${ws.join(', ')}.
 Return ONLY JSON: {"title":"short Egyptian Arabic title, max 4 words","s":[{"en":"...","ar":"...","w":[["base word exactly as listed","short Egyptian Arabic meaning in this context"]]}]}
 Rules: ${Math.ceil(ws.length / 2)} sentences, each at most 13 words, natural spoken English, no digits. Every target word appears exactly once in the whole story, wrapped in *asterisks* (inflect it if needed, never wrap anything else). "w" lists that sentence's targets in the order they appear in "en". "ar" is a natural Egyptian Arabic translation with no asterisks. Put the JSON in a code block.`;
 const wants = () => Object.keys(S.w).filter(w => S.w[w][0] === WANT && !find(w));
