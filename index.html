@@ -13,13 +13,13 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Alexandria,Tahoma,sans-serif;overflow-x:clip}
 main{max-width:680px;margin:auto;padding:20px 16px 110px}
 h1,h2,h3,p{margin:0}h1{font-size:34px;line-height:1.2;font-weight:800}h2{font-size:22px;line-height:1.3;font-weight:700;margin:28px 0 10px}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{min-height:46px;border:0;border-radius:12px;padding:9px 16px;background:var(--soft);cursor:pointer;font-weight:500}
 button:disabled{opacity:.5}
 button.go{background:var(--blue);color:#fff;font-weight:700}
 button.wide{width:100%;min-height:54px;font-size:18px}
 :focus-visible{outline:3px solid #ff6a45;outline-offset:2px}
-input,textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:11px 14px;font-size:18px}
+input,textarea,select{width:100%;min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:11px 14px;font-size:18px}
 textarea{min-height:92px;resize:vertical}
 [lang=en]{direction:ltr;unicode-bidi:isolate}
 .en{direction:ltr;text-align:left}
@@ -130,11 +130,36 @@ async function sync() {
 }
 
 /* ---------- voice out ---------- */
+const MALE = /\b(aaron|evan|nathan|tom|alex|daniel|arthur|gordon|oliver|lee|rishi|david|mark|guy|andrew|brian|christopher|eric|roger|steffan|ryan|james|male)\b/i;
+const ODD = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|junior|kathy|grandma|grandpa|rocko|eddy|reed|flo\b|sandy|shelley|eloquence/i;
+const isMale = v => MALE.test(v.name) && !/female/i.test(v.name);
+const grade2 = v => /premium/i.test(v.name + v.voiceURI) ? 3 : /enhanced|natural|neural/i.test(v.name + v.voiceURI) ? 2 : /google/i.test(v.name) ? 1 : 0;
+const rank = v => (isMale(v) ? 100 : 0) + grade2(v) * 20 + (/en[-_]US/i.test(v.lang) ? 10 : /en[-_]GB/i.test(v.lang) ? 5 : 0);
+const voices = () => { try { return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang) && !ODD.test(v.name + ' ' + v.voiceURI)).sort((a, b) => rank(b) - rank(a)); } catch (e) { return []; } };
+let pick = { v: '', r: .9 };
+try { pick = Object.assign(pick, JSON.parse(localStorage.getItem('voice1') || '{}')); } catch (e) {}
+const voiceNow = () => { const l = voices(); return l.find(v => v.voiceURI === pick.v) || l[0]; };
+function voiceUI() {
+  const box = $('vx'); if (!box) return;
+  if (tts) { box.innerHTML = ''; return; }
+  const l = voices(), cur = voiceNow();
+  const cn = { US: 'أمريكي', GB: 'بريطاني', AU: 'أسترالي', IN: 'هندي', IE: 'أيرلندي', ZA: 'جنوب أفريقيا' };
+  box.innerHTML = `<h2>صوت القارئ</h2>${l.length ? `<select id="vs" aria-label="اختار الصوت">${l.map((v, i) => `<option value="${i}" ${v === cur ? 'selected' : ''}>${esc(v.name.replace(/\s*\(.*\)/, ''))}${isMale(v) ? ' - راجل' : ''} - ${cn[v.lang.slice(3, 5).toUpperCase()] || esc(v.lang)}${grade2(v) > 1 ? ' - جودة عالية' : ''}</option>`).join('')}</select>` : '<p class="dim">الأصوات لسه بتتحمّل.</p>'}
+  <div class="chips">${[[1, 'سرعة عادية'], [.9, 'أبطأ شوية'], [.75, 'بطيء وواضح']].map(([r, t]) => `<button data-r="${r}" aria-pressed="${r === pick.r}">${t}</button>`).join('')}</div>
+  <button class="wide" id="vt">${ic.ear} جرّب الصوت</button>
+  ${cur && isMale(cur) && grade2(cur) > 1 ? '' : `<details style="margin-top:12px"><summary style="cursor:pointer;min-height:44px;color:var(--link)">عايز صوت راجل أوضح؟</summary><p>على الآيفون: الإعدادات، تسهيلات الاستخدام، المحتوى المنطوق، الأصوات، الإنجليزية. نزّل <b lang="en">Evan</b> أو <b lang="en">Nathan</b> واختار النسخة المحسّنة <b lang="en">Enhanced</b>. بعدها اقفل Safari خالص وافتحه، وارجع هنا اختاره.</p></details>`}`;
+  const keepV = () => { try { localStorage.setItem('voice1', JSON.stringify(pick)); } catch (e) {} };
+  const test = () => say('Hello! I think three people have very good ideas.');
+  if ($('vs')) $('vs').onchange = () => { pick.v = l[$('vs').value].voiceURI; keepV(); test(); };
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { pick.r = +b.dataset.r; keepV(); voiceUI(); test(); });
+  $('vt').onclick = test;
+}
+try { speechSynthesis.addEventListener('voiceschanged', () => voiceUI()); } catch (e) {}
 let sayN = 0;
 function say(text, rate = 1) {
   const n = ++sayN;
-  const local = () => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = rate;
-    const v = speechSynthesis.getVoices().find(v => /en[-_]US/.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch (e) {} };
+  const local = () => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = rate * pick.r;
+    const v = voiceNow(); if (v) { u.voice = v; u.lang = v.lang; } speechSynthesis.speak(u); } catch (e) {} };
   if (!tts) return local();
   tts.speak(text, { rate: Math.max(.7, rate), language: 'en' }).catch(e => {
     if (e && e.code === 'not_granted') tts = null;
@@ -322,11 +347,12 @@ let snd = 0;
 function sounds() {
   const [n, tip, p] = SOUNDS[snd], ps = p.split(',').map(x => x.split(' ')), q = ps[Math.random() * ps.length | 0], a = q[Math.random() * 2 | 0];
   const weak = Object.entries(S.pron).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 12);
-  app.innerHTML = `<h1>النطق</h1><p class="dim">أصوات بتلخبط اللي لغته عربي</p><div class="chips">${SOUNDS.map((s, i) => `<button data-s="${i}" aria-pressed="${i === snd}">${s[0]}</button>`).join('')}</div><p>${tip}</p>
+  app.innerHTML = `<h1>النطق</h1><div id="vx"></div><h2>أصوات بتلخبط اللي لغته عربي</h2><div class="chips">${SOUNDS.map((s, i) => `<button data-s="${i}" aria-pressed="${i === snd}">${s[0]}</button>`).join('')}</div><p>${tip}</p>
   <h2>سمعت أنهي كلمة؟</h2><button class="wide" id="pl">${ic.ear} شغّل</button><div class="pairs" style="margin-top:10px">${q.map(w => `<button data-g="${w}" lang="en">${w}</button>`).join('')}</div><div id="gr" aria-live="polite"></div>
   <h2>قولها أنت</h2><p>قول: <b lang="en" style="font-size:24px">${a}</b></p>${micUI('دوس وقول الكلمة')}
   <button class="wide" id="nq">كلمتين غيرهم</button>
   <h2>كلمات محتاجة تدريب</h2>${weak.length ? `<p class="dim small">الكلمات اللي التطبيق مافهمهاش منك في الجمل. دوس عشان تسمعها.</p><div class="gl">${weak.map(([w]) => `<button data-say="${esc(w)}"><b lang="en">${esc(w)}</b></button>`).join('')}</div>` : '<p class="dim">لسه مفيش. لما تكرر الجمل بصوتك، الكلمات اللي ماتفهمتش هتظهر هنا.</p>'}`;
+  voiceUI();
   app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { snd = +b.dataset.s; sounds(); });
   let played = false; $('pl').onclick = () => { played = true; say(a, .8); }; $('nq').onclick = sounds;
   app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { if (!played) { $('gr').innerHTML = '<p class="fb">شغّل الصوت الأول.</p>'; return; }
