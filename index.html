@@ -68,6 +68,7 @@ nav button[aria-current=page]{color:var(--link);font-weight:700;box-shadow:inset
 <script src="ngsl.js"></script>
 <script src="stories.js"></script>
 <script src="basics.js"></script>
+<script src="level1.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id), app = $('app');
@@ -165,7 +166,7 @@ function voiceUI() {
 }
 try { speechSynthesis.addEventListener('voiceschanged', () => voiceUI()); } catch (e) {}
 /* Recorded American man's voice. Each pack: 4-byte header size, JSON {text: [start, length]}, then the MP3s. */
-const PACKS = ['voice-1.bin', 'voice-2.bin'], PACKV = 'english-voice-1', REC = new Map(), au = new Audio();
+const PACKS = ['voice-1.bin', 'voice-2.bin', 'voice-3.bin'], PACKV = 'english-voice-1', REC = new Map(), au = new Audio();
 let recState = 'load', waitSay = null, auUrl = '';
 async function loadVoice(tell) {
   try {
@@ -242,7 +243,9 @@ function track(r) { r.a.forEach((w, i) => { if (w.length < 4) return; const v = 
 
 /* ---------- lessons ---------- */
 const lessons = () => [...STORIES, ...Object.values(S.gen).sort((a, b) => a.id < b.id ? -1 : 1)];
-const find = w => { for (const l of [...lessons(), { s: BASICS }]) for (const s of l.s) { const i = s.w.findIndex(x => x[0] === w); if (i >= 0) return { s, i }; } };
+const LV = (window.LEVEL1 || []).flatMap(u => u.l);
+// A word can be in two courses: show the sentence from a station already finished.
+const find = w => { for (const l of [...[...lessons(), ...LV].filter(l => S.done[l.id]), ...lessons(), ...LV, { s: BASICS }]) for (const s of l.s) { const i = s.w.findIndex(x => x[0] === w); if (i >= 0) return { s, i }; } };
 const dueW = () => Object.keys(S.w).filter(w => S.w[w][0] >= 0 && S.w[w][0] < KNOWN && S.w[w][1] <= day() && find(w));
 const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let view = 'home', ses = null, offline = 'بيتجهّز... خلي الصفحة مفتوحة والنت شغال.';
@@ -283,7 +286,7 @@ function step() {
   if (ses.i >= ses.steps.length) return finish();
   const st = ses.steps[ses.i];
   app.innerHTML = `<div class="top"><button id="quit" aria-label="خروج">${ic.x}</button><div class="bar"><i style="width:${100 * ses.i / ses.steps.length}%"></i></div></div><div id="card"></div>`;
-  $('quit').onclick = () => { ses = null; keep(); go('home'); };
+  $('quit').onclick = () => { const b = LV.some(l => l.id === ses.id) ? 'level' : 'home'; ses = null; keep(); go(b); };
   ({ learn, gap, tell, flash })[st.t](st);
 }
 const micUI = label => `<button class="mic" id="mic" aria-label="${label}">${ic.mic}</button><p class="c dim" id="live" aria-live="polite">${label}</p><div id="res"></div>`;
@@ -339,12 +342,12 @@ function finish() {
   const q = ses, ws = Object.keys(q.bad), bad = ws.filter(w => q.bad[w]);
   if (q.kind === 'lesson') { ws.forEach(w => { const e = S.w[w]; if (!e || e[0] < 0 || e[0] === KNOWN) setW(w, q.bad[w] ? 0 : 1, day() + 1, q.bad[w]); }); S.done[q.id] = S.done[q.id] || Date.now(); save('meta'); }
   if (q.kind === 'basic') { S.done[q.id] = S.done[q.id] || Date.now(); save('meta'); }
-  ses = null; keep();
+  ses = null; keep(); const back = LV.some(l => l.id === q.id) ? 'level' : 'home';
   app.innerHTML = q.kind === 'basic' ? `<h1>خلصت الجولة</h1><p style="margin:12px 0">${bad.length ? `${bad.length} كلمة هترجعلك في المراجعة بكرة: <b lang="en">${esc(bad.join(', '))}</b>` : 'ماعلّمتش على أي كلمة، يعني فاكرهم كلهم.'}</p><button class="go wide" id="hm">تمام</button>`
   : `<h1>${q.kind === 'lesson' ? 'وصلت المحطة' : 'خلصت المراجعة'}</h1><p style="margin:12px 0">${ws.length - bad.length} من ${ws.length} كلمة افتكرتها من أول مرة.${q.kind === 'lesson' ? ' هنراجعهم بكرة، وبعدها على فترات أطول.' : ''}</p>
   ${bad.length ? `<h2>كلمات هترجعلك بكرة</h2><ul class="wl">${bad.map(w => `<li><b lang="en">${esc(w)}</b><span>${esc(find(w)?.s.w[find(w).i][1])}</span></li>`).join('')}</ul>` : ''}
   <button class="go wide" id="hm">تمام</button>`;
-  $('nav').hidden = false; $('hm').onclick = () => go('home');
+  $('nav').hidden = false; $('hm').onclick = () => go(back);
 }
 
 /* ---------- home ---------- */
@@ -358,6 +361,7 @@ function home() {
   <div class="week">${wk.map(d => `<span><i class="${S.days[d] ? 'on' : ''}"></i>${d === t ? 'النهارده' : nm(d)}</span>`).join('')}</div></section>
   <div class="stats"><div><b>${a}</b>كلمة بتتعلمها</div><div><b>${k}</b>كلمة عارفها</div><div><b>${NGSL.length - a - k}</b>كلمة فاضلة</div></div>
   <div class="bar" role="img" aria-label="${Math.round(pc)}% من القائمة"><i style="width:${pc}%"></i></div>
+  ${LV.length ? `<h2>ليفيل وان محادثة</h2><p>كلمات وجمل كورس المحادثة، ماشية مع الكتاب درس بدرس. ${LV.filter(l => S.done[l.id]).length} من ${LV.length} محطة خلصت.</p><button class="go wide" id="lv" style="margin-top:12px">ادخل ليفيل وان</button>` : ''}
   <h2>أول 300 كلمة</h2><p>مراجعة سريعة للأساسيات جوه جمل قصيرة. ${rounds.filter(b => S.done[b]).length} من ${rounds.length} جولات خلصت.</p><div class="chips">${rounds.map((b, i) => `<button data-b="${b}" aria-pressed="${!!S.done[b]}" style="flex:1 1 28%">جولة ${i + 1}${S.done[b] ? ' ✓' : ''}</button>`).join('')}</div>
   <h2>خط السير</h2><ol class="map">${L.map(l => `<li class="${S.done[l.id] ? 'done' : l === cur ? 'now' : ''}"><button data-l="${esc(l.id)}"><span>${esc(l.title)}</span><span class="small dim">${S.done[l.id] ? 'إعادة' : l === cur ? 'أنت هنا' : ''}</span></button></li>`).join('')}</ol>
   <h2>من غير نت</h2><p id="off">${offline}</p>
@@ -370,8 +374,22 @@ function home() {
     S.done = { ...o.done, ...S.done }; S.gen = { ...(o.gen || {}), ...S.gen }; S.pron = { ...(o.pron || {}), ...S.pron }; save(); home(); $('bm').innerHTML = '<p class="fb y">النسخة رجعت.</p>';
   } catch (e) { $('bm').innerHTML = '<p class="fb n">الملف ده مش نسخة احتياطية من التطبيق.</p>'; } };
   if ($('rv')) $('rv').onclick = review; if ($('st')) $('st').onclick = () => start(cur); if ($('mk')) $('mk').onclick = () => go('words');
+  if ($('lv')) $('lv').onclick = () => go('level');
   app.querySelectorAll('[data-b]').forEach(b => b.onclick = () => basics(b.dataset.b));
   app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => start(L.find(l => l.id === b.dataset.l)));
+}
+
+/* ---------- conversation level 1 ---------- */
+// Keeps English parts and file numbers left to right inside Arabic lines (LEVEL1 is our own file, so it is not escaped).
+const ltr = s => s.replace(/[A-Za-z0-9](?:[A-Za-z0-9 '?.,\/+-]*[A-Za-z0-9?])?/g, '<bdi dir="ltr">$&</bdi>');
+function level() {
+  const cur = LV.find(l => !S.done[l.id]);
+  app.innerHTML = `<h1>ليفيل وان محادثة</h1><p style="margin:10px 0">ذاكر محطتين الدرس قبل الحصة. ومحطة "سماع" فيها كلمات من صوتيات الوحدة، ذاكرها قبل ما تسمعها. كلماته بترجعلك في المراجعة زي الباقي.</p>
+  ${cur ? `<button class="go wide" id="st">${esc(cur.code)}: ${esc(cur.title)}</button>` : '<p class="fb y">خلصت ليفيل وان كله.</p>'}
+  ${LEVEL1.map(u => `<h2>الوحدة ${u.n}: ${esc(u.name)}</h2><p class="fb">${ltr(u.tip)}</p><ol class="map">${u.l.map(l => `<li class="${S.done[l.id] ? 'done' : l === cur ? 'now' : ''}"><button data-l="${l.id}"><span><b lang="en">${esc(l.code)}</b> ${esc(l.title)}<br><span class="small dim">صوتيات الكتاب: <span style="white-space:nowrap">${ltr(l.audio)}</span></span></span><span class="small dim">${S.done[l.id] ? 'إعادة' : l === cur ? 'أنت هنا' : ''}</span></button></li>`).join('')}</ol>`).join('')}
+  <button class="wide" id="bh" style="margin-top:18px">رجوع للرحلة</button>`;
+  if ($('st')) $('st').onclick = () => start(cur); $('bh').onclick = () => go('home');
+  app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => start(LV.find(l => l.id === b.dataset.l)));
 }
 
 /* ---------- sounds ---------- */
@@ -422,7 +440,7 @@ Return ONLY JSON: {"title":"short Egyptian Arabic title, max 4 words","s":[{"en"
 Rules: ${Math.ceil(ws.length / 2)} sentences, each at most 13 words, natural spoken English, no digits. Every target word appears exactly once in the whole story, wrapped in *asterisks* (inflect it if needed, never wrap anything else). "w" lists that sentence's targets in the order they appear in "en". "ar" is a natural Egyptian Arabic translation with no asterisks. Put the JSON in a code block.`;
 const wants = () => Object.keys(S.w).filter(w => S.w[w][0] === WANT && !find(w));
 function words() {
-  const inL = new Set(lessons().flatMap(l => l.s.flatMap(s => s.w.map(x => x[0])))), pg = NGSL.filter((w, i) => i >= BASIC && !S.w[w] && !inL.has(w)).slice(0, 20), wt = wants();
+  const inL = new Set([...lessons(), ...LV].flatMap(l => l.s.flatMap(s => s.w.map(x => x[0])))), pg = NGSL.filter((w, i) => i >= BASIC && !S.w[w] && !inL.has(w)).slice(0, 20), wt = wants();
   app.innerHTML = `<h1>الكلمات</h1><h2>محطة جديدة</h2><p>${wt.length ? `${wt.length} كلمة مستنية: <span lang="en">${esc(wt.slice(0, 10).join(', '))}${wt.length > 10 ? '…' : ''}</span>` : 'اختار الكلمات اللي مش عارفها من تحت، وهنعمل منها قصة جديدة بمساعدة Claude.'}</p>
   ${mkErr ? `<p class="fb n">${esc(mkErr)}</p>` : ''}${wt.length >= 4 ? `<p style="margin-top:12px">1. انسخ الطلب والصقه في Claude (${OPEN})</p>${copyBox('mp', mkPrompt(wt.slice(0, 10)))}<label for="js" style="display:block;margin-top:14px">2. انسخ رد Claude كله والصقه هنا</label><textarea id="js" class="en" style="font-size:16px"></textarea><button class="go wide" id="mk" style="margin-top:10px">3. ضيف المحطة</button>` : '<p class="dim small">محتاج 4 كلمات على الأقل.</p>'}
   <h2>فرز سريع</h2>${pg.length ? `<p>دوس على الكلمات اللي <b>مش</b> عارف معناها. الباقي هيتسجل إنك عارفه.</p><div class="chips en">${pg.map(w => `<button data-w="${esc(w)}" aria-pressed="false" lang="en">${esc(w)}</button>`).join('')}</div><div class="row"><button id="un" ${undo ? '' : 'disabled'}>رجوع</button><button class="go" id="ok">خلصت الصفحة</button></div>` : '<p>خلصت فرز القائمة كلها.</p>'}
@@ -452,8 +470,8 @@ const V = { home: ['الرحلة', ic.home, home], review: ['المراجعة', 
     <h2>الكلمة بترجعلك إمتى</h2><p>بعد يوم، 3 أيام، أسبوع، 16 يوم، 35 يوم، 90 يوم. لو نسيتها بترجع تاني يوم.</p>`; if (n) $('rv').onclick = review; }],
   sounds: ['النطق', ic.ear, sounds], talk: ['محادثة', ic.talk, talk], words: ['الكلمات', ic.words, words] };
 function go(v) { if (rec) rec.abort(); view = v; $('nav').hidden = false;
-  $('nav').innerHTML = Object.entries(V).map(([k, x]) => `<button data-v="${k}" ${k === v ? 'aria-current="page"' : ''}>${x[1]}${x[0]}</button>`).join('');
-  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.v)); V[v][2](); if (v !== 'talk') scrollTo(0, 0); }
+  $('nav').innerHTML = Object.entries(V).map(([k, x]) => `<button data-v="${k}" ${k === (v === 'level' ? 'home' : v) ? 'aria-current="page"' : ''}>${x[1]}${x[0]}</button>`).join('');
+  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.v)); v === 'level' ? level() : V[v][2](); if (v !== 'talk') scrollTo(0, 0); }
 const spk = e => { const b = e.target.closest('[data-say]'); if (b && (e.type === 'click' || e.key === 'Enter')) say(b.dataset.say, .85); };
 app.addEventListener('click', spk); app.addEventListener('keydown', e => { if (e.target.tagName !== 'BUTTON') spk(e); });
 go('home');

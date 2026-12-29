@@ -1,5 +1,5 @@
 // Keeps the app usable with no connection: newest files when online, saved copy when offline.
-const CACHE = 'english-line-1', FILES = ['./', 'index.html', 'ngsl.js', 'stories.js', 'basics.js', 'icon.png'];
+const CACHE = 'english-line-1', FILES = ['./', 'index.html', 'ngsl.js', 'stories.js', 'basics.js', 'level1.js', 'icon.png'];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
